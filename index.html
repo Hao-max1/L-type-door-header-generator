@@ -202,98 +202,88 @@ function getLayers(style, h) {
 // ======================== PATH PROCESSOR ========================
 function processPath(points3D) {
   // points3D: array of {x, z} in ground plane
-  // Returns array of segments: { start, end, length, dir, inward, startType, endType, cornerAngle }
   const n = points3D.length;
-  if (n < 2) return { segments: [], totalLengths: [] };
+  if (n < 2) return { segments: [] };
 
   const segments = [];
   for (let i = 0; i < n - 1; i++) {
     const a = points3D[i];
     const b = points3D[i + 1];
-    const dx = b.x - a.x;
-    const dz = b.z - a.z;
+    const dx = b.x - a.x, dz = b.z - a.z;
     const len = Math.sqrt(dx * dx + dz * dz);
     const dir = { x: dx / len, z: dz / len };
     segments.push({
       start: a, end: b, length: len, dir,
-      inward: null, // computed below
+      inward: null, inwardStart: null, inwardEnd: null,
       startType: (i === 0) ? 'free' : 'corner',
       endType: (i === n - 2) ? 'free' : 'corner',
-      cornerAngleStart: null,
-      cornerAngleEnd: null,
-      inwardStart: null,
-      inwardEnd: null,
+      cornerAngleStart: null, cornerAngleEnd: null,
+      isLeftTurnStart: null, isLeftTurnEnd: null,
     });
   }
 
-  // Compute inward normals and corner angles
-  for (let i = 0; i < segments.length; i++) {
+  // Single segment
+  if (segments.length === 1) {
+    const seg = segments[0];
+    seg.inward = { x: -seg.dir.z, z: seg.dir.x };
+    seg.inwardStart = seg.inward;
+    seg.inwardEnd = seg.inward;
+    return { segments };
+  }
+
+  // For L-shaped paths (multiple segments), compute inward normals and turn info
+  // Also pre-compute miter offsets using the general formula
+  for (let i = 0; i < segments.length - 1; i++) {
     const seg = segments[i];
+    const next = segments[i + 1];
+    const d1 = seg.dir, d2 = next.dir;
+    const dot = d1.x * d2.x + d1.z * d2.z;
+    const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
+    const halfAngle = Math.max(angle / 2, 0.0524);
+    const cross2D = d1.x * d2.z - d1.z * d2.x;
+    const isLeftTurn = cross2D > 0;
 
-    // Compute inward normal for this segment
-    // For segments not at corners, use a default inward direction
-    if (segments.length === 1) {
-      // Single segment: pick arbitrary inward (left normal)
-      seg.inward = { x: -seg.dir.z, z: seg.dir.x };
-      seg.inwardStart = seg.inward;
-      seg.inwardEnd = seg.inward;
+    const n1_left  = { x: -d1.z, z: d1.x };
+    const n1_right = { x: d1.z, z: -d1.x };
+    const n2_left  = { x: -d2.z, z: d2.x };
+    const n2_right = { x: d2.z, z: -d2.x };
+
+    // Building interior is on the LEFT for left turns, RIGHT for right turns
+    seg.inwardEnd = isLeftTurn ? n1_left : n1_right;
+    seg.cornerAngleEnd = angle;
+    seg.isLeftTurnEnd = isLeftTurn;
+
+    next.inwardStart = isLeftTurn ? n2_left : n2_right;
+    next.cornerAngleStart = angle;
+    next.isLeftTurnStart = isLeftTurn;
+
+    // Compute miter offsets using the general formula:
+    //   t_i = -depth * (in_i · M) / (d_i · M)
+    // where M = perpendicular to bisector B = in_i + in_j
+    const in1 = seg.inwardEnd;
+    const in2 = next.inwardStart;
+    const B = { x: in1.x + in2.x, z: in1.z + in2.z };
+    const Bmag = Math.sqrt(B.x * B.x + B.z * B.z);
+    if (Bmag > 1e-9) {
+      const M = { x: -B.z, z: B.x }; // perpendicular to B in XZ (rotated CCW)
+      const denom1 = d1.x * M.x + d1.z * M.z;
+      const denom2 = d2.x * M.x + d2.z * M.z;
+      if (Math.abs(denom1) > 1e-9 && Math.abs(denom2) > 1e-9) {
+        const depth = 1; // placeholder — actual depth is applied later
+        const dot1 = in1.x * M.x + in1.z * M.z;
+        const dot2 = in2.x * M.x + in2.z * M.z;
+        // Store pre-computed offset coefficients (will be multiplied by depth)
+        seg.miterEndCoeff = -dot1 / denom1;
+        next.miterStartCoeff = -dot2 / denom2;
+      }
     }
+  }
 
-    // Handle start corner (if not first segment)
-    if (i > 0) {
-      const prev = segments[i - 1];
-      const d1 = prev.dir;
-      const d2 = seg.dir;
-      const dot = d1.x * d2.x + d1.z * d2.z;
-      const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
-
-      // Use cross product to determine turn direction
-      // cross2D(d1, d2) = d1.x*d2.z - d1.z*d2.x
-      // > 0: left/counter-clockwise turn
-      // < 0: right/clockwise turn
-      const cross2D = d1.x * d2.z - d1.z * d2.x;
-      const isLeftTurn = cross2D > 0;
-
-      const n_prev_left  = { x: -d1.z, z: d1.x };
-      const n_prev_right = { x: d1.z, z: -d1.x };
-      const n_curr_left  = { x: -d2.z, z: d2.x };
-      const n_curr_right = { x: d2.z, z: -d2.x };
-
-      // For the ENTERING segment (prev): building interior is on the RIGHT for left turns, LEFT for right turns
-      // For the EXITING segment (curr): building interior is on the LEFT for left turns, RIGHT for right turns
-      // (This creates a consistent "interior" region enclosed by the two walls)
-      prev.inwardEnd = isLeftTurn ? n_prev_right : n_prev_left;
-      seg.inwardStart = isLeftTurn ? n_curr_left : n_curr_right;
-
-      prev.cornerAngleEnd = angle;
-      seg.cornerAngleStart = angle;
-    }
-
-    // Handle end corner (if not last segment) - same logic
-    if (i < segments.length - 1) {
-      const next = segments[i + 1];
-      const d1 = seg.dir;
-      const d2 = next.dir;
-      const dot = d1.x * d2.x + d1.z * d2.z;
-      const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
-
-      const cross2D = d1.x * d2.z - d1.z * d2.x;
-      const isLeftTurn = cross2D > 0;
-
-      const n_left  = { x: -d1.z, z: d1.x };
-      const n_right = { x: d1.z, z: -d1.x };
-
-      // This segment is the ENTERING segment → interior = RIGHT for left turns
-      seg.inwardEnd = isLeftTurn ? n_right : n_left;
-      seg.cornerAngleEnd = angle;
-    }
-
-    // Set default inward if not set
-    if (!seg.inwardStart && !seg.inwardEnd) {
-      seg.inward = { x: -seg.dir.z, z: seg.dir.x };
-    }
-    // Use whichever inward is defined as the default
+  // Set default inward for segments without corners
+  for (const seg of segments) {
     seg.inward = seg.inwardEnd || seg.inwardStart || { x: -seg.dir.z, z: seg.dir.x };
+    if (!seg.inwardStart) seg.inwardStart = seg.inward;
+    if (!seg.inwardEnd) seg.inwardEnd = seg.inward;
   }
 
   return { segments };
@@ -338,21 +328,16 @@ function buildSegmentPanels(segment, layers, depth, groundHeight) {
   const segLen = segment.length;
   const meshes = [];
 
-  // Corner miter offset formula: offset = -depth * cot(halfAngle) = -depth / tan(halfAngle)
-  // For 90°: tan(45°)=1, offset=-depth. For acute: larger offset. For obtuse: smaller offset.
+  // Corner miter offsets: computed analytically in processPath
+  // miterStartCoeff/miterEndCoeff are pre-computed; multiply by actual depth
   let startOffsetInner = 0;
-  if (segment.startType === 'corner' && segment.cornerAngleStart !== null) {
-    const halfAngle = segment.cornerAngleStart / 2;
-    // Clamp: halfAngle >= 3° to avoid extreme cot values — cot(3°) ≈ 19
-    const clampedHA = Math.max(halfAngle, 0.0524);
-    startOffsetInner = -depth / Math.tan(clampedHA);
+  if (segment.startType === 'corner' && segment.miterStartCoeff !== undefined) {
+    startOffsetInner = segment.miterStartCoeff * depth;
   }
 
   let endOffsetInner = 0;
-  if (segment.endType === 'corner' && segment.cornerAngleEnd !== null) {
-    const halfAngle = segment.cornerAngleEnd / 2;
-    const clampedHA = Math.max(halfAngle, 0.0524);
-    endOffsetInner = -depth / Math.tan(clampedHA);
+  if (segment.endType === 'corner' && segment.miterEndCoeff !== undefined) {
+    endOffsetInner = segment.miterEndCoeff * depth;
   }
 
   const effStartInner = startOffsetInner;
