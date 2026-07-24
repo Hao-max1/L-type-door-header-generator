@@ -113,10 +113,11 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 // ======================== CONSTANTS ========================
 const COLORS = {
-  beige:       0xE8D5B7,
-  copper:      0xC47A4A,
-  trim:        0x8B8B8B,
-  pillar:      0x6B6B6B,
+  beige:       0xB8A88A,  // 米黄色铝塑板 — warm muted beige
+  copper:      0xB8734A,  // 橙铜色铝塑板 — brown-copper orange
+  trim:        0xA09888,  // 型材收边 — warm silver-gray
+  pillar:      0x5C5040,  // 分缝柱 — dark warm gray
+  seamLine:    0x3A3028,  // 分缝线 — dark seam groove
   ground:      0x333344,
   grid:        0x444466,
 };
@@ -158,43 +159,19 @@ function getLayers(style, h) {
   let y = 0;
 
   if (style === 'double') {
-    // Bottom trim: 40
-    layers.push({ name: 'trim-bot', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim });
-    y += TRIM_W;
-    // Bottom beige: 250
-    layers.push({ name: 'beige-bot', yStart: y, yEnd: y + BEIGE_W, color: COLORS.beige, hasSeams: true, panelLen: BEIGE_PANEL, minEnd: BEIGE_MIN_END });
-    y += BEIGE_W;
-    // Inner trim: 40
-    layers.push({ name: 'trim-inner-bot', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim });
-    y += TRIM_W;
-    // Copper: h
-    layers.push({ name: 'copper', yStart: y, yEnd: y + h, color: COLORS.copper, hasSeams: true, panelLen: COPPER_PANEL, minEnd: COPPER_MIN_END });
-    y += h;
-    // Inner trim: 40
-    layers.push({ name: 'trim-inner-top', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim });
-    y += TRIM_W;
-    // Top beige: 250
-    layers.push({ name: 'beige-top', yStart: y, yEnd: y + BEIGE_W, color: COLORS.beige, hasSeams: true, panelLen: BEIGE_PANEL, minEnd: BEIGE_MIN_END });
-    y += BEIGE_W;
-    // Top trim: 40
-    layers.push({ name: 'trim-top', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim });
-    y += TRIM_W;
+    layers.push({ name: 'trim-bot', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim, isTrim: true }); y += TRIM_W;
+    layers.push({ name: 'beige-bot', yStart: y, yEnd: y + BEIGE_W, color: COLORS.beige, hasSeams: true, panelLen: BEIGE_PANEL, minEnd: BEIGE_MIN_END }); y += BEIGE_W;
+    layers.push({ name: 'trim-inner-bot', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim, isTrim: true }); y += TRIM_W;
+    layers.push({ name: 'copper', yStart: y, yEnd: y + h, color: COLORS.copper, hasSeams: true, panelLen: COPPER_PANEL, minEnd: COPPER_MIN_END }); y += h;
+    layers.push({ name: 'trim-inner-top', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim, isTrim: true }); y += TRIM_W;
+    layers.push({ name: 'beige-top', yStart: y, yEnd: y + BEIGE_W, color: COLORS.beige, hasSeams: true, panelLen: BEIGE_PANEL, minEnd: BEIGE_MIN_END }); y += BEIGE_W;
+    layers.push({ name: 'trim-top', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim, isTrim: true }); y += TRIM_W;
   } else {
-    // Bottom trim: 40
-    layers.push({ name: 'trim-bot', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim });
-    y += TRIM_W;
-    // Copper: h
-    layers.push({ name: 'copper', yStart: y, yEnd: y + h, color: COLORS.copper, hasSeams: true, panelLen: COPPER_PANEL, minEnd: COPPER_MIN_END });
-    y += h;
-    // Inner trim: 40
-    layers.push({ name: 'trim-inner', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim });
-    y += TRIM_W;
-    // Beige: 250
-    layers.push({ name: 'beige', yStart: y, yEnd: y + BEIGE_W, color: COLORS.beige, hasSeams: true, panelLen: BEIGE_PANEL, minEnd: BEIGE_MIN_END });
-    y += BEIGE_W;
-    // Top trim: 40
-    layers.push({ name: 'trim-top', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim });
-    y += TRIM_W;
+    layers.push({ name: 'trim-bot', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim, isTrim: true }); y += TRIM_W;
+    layers.push({ name: 'copper', yStart: y, yEnd: y + h, color: COLORS.copper, hasSeams: true, panelLen: COPPER_PANEL, minEnd: COPPER_MIN_END }); y += h;
+    layers.push({ name: 'trim-inner', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim, isTrim: true }); y += TRIM_W;
+    layers.push({ name: 'beige', yStart: y, yEnd: y + BEIGE_W, color: COLORS.beige, hasSeams: true, panelLen: BEIGE_PANEL, minEnd: BEIGE_MIN_END }); y += BEIGE_W;
+    layers.push({ name: 'trim-top', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim, isTrim: true }); y += TRIM_W;
   }
   return { layers, totalH: y };
 }
@@ -290,9 +267,11 @@ function processPath(points3D) {
 }
 
 // ======================== GEOMETRY BUILDER ========================
-function createPanelGeometry(lxStartOuter, lxEndOuter, lxStartInner, lxEndInner, yBottom, yTop, depth) {
+function createPanelGeometry(lxStartOuter, lxEndOuter, lxStartInner, lxEndInner, yBottom, yTop, depth, protrude) {
   // Local X: along segment, Local Y: up, Local Z: from outer(0) to inner(+depth) toward building
-  const zOuter = 0;
+  // protrude: negative = sticks out from face (for trim), 0 = flush (for panels)
+  const p = protrude || 0;
+  const zOuter = p;
   const zInner = depth;
 
   // 8 vertices: outer/inner × bottom/top × start/end
@@ -346,6 +325,8 @@ function buildSegmentPanels(segment, layers, depth, groundHeight) {
   for (const layer of layers) {
     const yBot = layer.yStart;
     const yTop = layer.yEnd;
+    const isTrim = layer.isTrim || false;
+    const protrude = isTrim ? -8 : 0;  // trim protrudes 8mm outward
 
     if (layer.hasSeams) {
       // This layer needs panel divisions
@@ -366,15 +347,15 @@ function buildSegmentPanels(segment, layers, depth, groundHeight) {
           sInner = uStart + (isAtStart ? startOffsetInner : 0);
           eInner = uEnd + (isAtEnd ? endOffsetInner : 0);
 
-          const geom = createPanelGeometry(sOuter, eOuter, sInner, eInner, yBot, yTop, depth);
-          meshes.push({ geometry: geom, color: layer.color });
+          const geom = createPanelGeometry(sOuter, eOuter, sInner, eInner, yBot, yTop, depth, protrude);
+          meshes.push({ geometry: geom, color: layer.color, isTrim });
         }
       } else {
         // Single panel for entire segment
         const geom = createPanelGeometry(
-          0, segLen, effStartInner, effEndInner, yBot, yTop, depth
+          0, segLen, effStartInner, effEndInner, yBot, yTop, depth, protrude
         );
-        meshes.push({ geometry: geom, color: layer.color });
+        meshes.push({ geometry: geom, color: layer.color, isTrim });
       }
     } else {
       // Trim layer - single continuous piece
@@ -515,18 +496,93 @@ function buildAllGeometry(pathResult, style, h, depth, groundHeight) {
     const panels = buildSegmentPanels(segment, layers, depth);
     for (const panel of panels) {
       const worldGeom = transformLocalToWorld(panel.geometry, segment, groundHeight);
-      allMeshes.push({ geometry: worldGeom, color: panel.color });
+      const isTrim = panel.isTrim || false;
+      allMeshes.push({ geometry: worldGeom, color: panel.color, isTrim });
     }
+
+    // Build vertical trim at free ends (like a picture frame)
+    buildVerticalTrim(segment, totalH, depth).forEach(vt =>
+      allMeshes.push({ geometry: transformLocalToWorld(vt.geometry, segment, groundHeight), color: vt.color, isTrim: true }));
+
+    // Build seam groove lines (thin dark strips at panel joints)
+    buildSeamGrooves(segment, layers, depth).forEach(sg =>
+      allMeshes.push({ geometry: transformLocalToWorld(sg.geometry, segment, groundHeight), color: sg.color, isTrim: false }));
 
     // Build seam pillars
     const pillars = buildSeamPillars(segment, layers, depth);
     for (const pillar of pillars) {
       const worldGeom = transformLocalToWorld(pillar.geometry, segment, groundHeight);
-      allMeshes.push({ geometry: worldGeom, color: pillar.color });
+      allMeshes.push({ geometry: worldGeom, color: pillar.color, isTrim: false });
     }
   }
 
   return { meshes: allMeshes, totalH, layers, segments };
+}
+
+// ===== Vertical trim at free segment ends (型材收边框架) =====
+function buildVerticalTrim(segment, totalH, depth) {
+  const meshes = [];
+  const vw = TRIM_W; // 40mm wide trim strip
+  const protrude = -8;
+
+  // Start end: vertical trim if free (not a corner)
+  if (segment.startType === 'free') {
+    // Covers first 40mm of segment, protruding 8mm outward
+    const geom = createPanelGeometry(0, vw, 0, vw, 0, totalH, depth, protrude);
+    meshes.push({ geometry: geom, color: COLORS.trim });
+  }
+  // End end: vertical trim if free (not a corner)
+  if (segment.endType === 'free') {
+    const segLen = segment.length;
+    const geom = createPanelGeometry(segLen - vw, segLen, segLen - vw, segLen, 0, totalH, depth, protrude);
+    meshes.push({ geometry: geom, color: COLORS.trim });
+  }
+  return meshes;
+}
+
+// ===== Seam groove lines (分缝线) =====
+function buildSeamGrooves(segment, layers, depth) {
+  const meshes = [];
+  const grooveW = 4; // 4mm wide dark groove on the front face
+  const segLen = segment.length;
+
+  // Collect all seam positions
+  const allSeams = new Set();
+  for (const layer of layers) {
+    if (!layer.hasSeams) continue;
+    const seamInfo = computeSeams(segLen, layer.panelLen, layer.minEnd);
+    for (const s of seamInfo.seams) {
+      if (s > 5 && s < segLen - 5) allSeams.add(Math.round(s));
+    }
+  }
+
+  for (const sx of allSeams) {
+    // Thin dark groove strip on the outer face (zOuter = -0.5 to +0.5, almost flush)
+    // Vertically spans the copper+beige areas (not the top/bottom trim)
+    const beigeLayers = layers.filter(l => l.hasSeams);
+    if (beigeLayers.length === 0) continue;
+    const grooveTop = beigeLayers[beigeLayers.length - 1].yEnd;
+    const grooveBot = beigeLayers[0].yStart;
+
+    const x1 = sx - grooveW / 2;
+    const x2 = sx + grooveW / 2;
+    const zOuter = -1;
+    const zInner = -2;
+
+    const vertices = new Float32Array([
+      x1, grooveBot, zOuter,  x2, grooveBot, zOuter,  x2, grooveTop, zOuter,  x1, grooveTop, zOuter,
+      x1, grooveBot, zInner,  x2, grooveBot, zInner,  x2, grooveTop, zInner,  x1, grooveTop, zInner,
+    ]);
+    const indices = [
+      0,1,2, 0,2,3,  4,6,5, 4,7,6,  3,6,2, 3,7,6,  1,4,0, 1,5,4,  1,2,6, 1,6,5,  0,4,7, 0,7,3,
+    ];
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+    geom.setIndex(indices);
+    geom.computeVertexNormals();
+    meshes.push({ geometry: geom, color: COLORS.seamLine });
+  }
+  return meshes;
 }
 
 function buildWallPlane(segments, groundHeight, totalH, depth) {
@@ -677,12 +733,12 @@ function updateModel(params) {
   // Build geometry
   const { meshes, totalH, segments } = buildAllGeometry(pathResult, style, h, depth, groundHeight);
 
-  // Create Three.js meshes
-  for (const { geometry, color } of meshes) {
+  // Create Three.js meshes with material differentiation
+  for (const { geometry, color, isTrim } of meshes) {
     const mat = new THREE.MeshStandardMaterial({
       color: color,
-      roughness: 0.45,
-      metalness: 0.15,
+      roughness: isTrim ? 0.35 : 0.55,
+      metalness: isTrim ? 0.55 : 0.08,
       side: THREE.FrontSide,
     });
     const mesh = new THREE.Mesh(geometry, mat);
@@ -691,13 +747,15 @@ function updateModel(params) {
     modelGroup.add(mesh);
   }
 
-  // Add wireframe for visual clarity (snapshot children to avoid infinite loop)
+  // Only add light edge enhancement (not full wireframe for every edge)
   const meshesSnapshot = [...modelGroup.children];
   for (const child of meshesSnapshot) {
-    if (!child.geometry) continue;
+    if (!child.geometry || !child.material) continue;
+    // Skip seam grooves from edge lines (they're dark enough already)
+    if (child.material.color && child.material.color.getHex() === COLORS.seamLine) continue;
     const edges = new THREE.EdgesGeometry(child.geometry, 15);
     const line = new THREE.LineSegments(edges,
-      new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.12 }));
+      new THREE.LineBasicMaterial({ color: 0x1a1a1a, transparent: true, opacity: 0.08 }));
     modelGroup.add(line);
   }
 
