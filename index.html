@@ -335,18 +335,21 @@ function buildSegmentPanels(segment, layers, depth, groundHeight) {
   const segLen = segment.length;
   const meshes = [];
 
-  // Corner offsets: at corners, the inner face is offset relative to outer face
-  // to create the miter joint at the bisector plane
+  // Corner miter offset formula: offset = -depth * cot(halfAngle) = -depth / tan(halfAngle)
+  // For 90°: tan(45°)=1, offset=-depth. For acute: larger offset. For obtuse: smaller offset.
   let startOffsetInner = 0;
   if (segment.startType === 'corner' && segment.cornerAngleStart !== null) {
-    const halfAngle = Math.min(segment.cornerAngleStart / 2, Math.PI / 3); // clamp to avoid degenerate geometry at >150°
-    startOffsetInner = -depth * Math.tan(halfAngle);
+    const halfAngle = segment.cornerAngleStart / 2;
+    // Clamp: halfAngle >= 3° to avoid extreme cot values — cot(3°) ≈ 19
+    const clampedHA = Math.max(halfAngle, 0.0524);
+    startOffsetInner = -depth / Math.tan(clampedHA);
   }
 
   let endOffsetInner = 0;
   if (segment.endType === 'corner' && segment.cornerAngleEnd !== null) {
-    const halfAngle = Math.min(segment.cornerAngleEnd / 2, Math.PI / 3);
-    endOffsetInner = -depth * Math.tan(halfAngle);
+    const halfAngle = segment.cornerAngleEnd / 2;
+    const clampedHA = Math.max(halfAngle, 0.0524);
+    endOffsetInner = -depth / Math.tan(clampedHA);
   }
 
   const effStartInner = startOffsetInner;
