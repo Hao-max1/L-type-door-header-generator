@@ -242,46 +242,49 @@ function processPath(points3D) {
     // Handle start corner (if not first segment)
     if (i > 0) {
       const prev = segments[i - 1];
-      // d1 = direction coming INTO corner (prev.dir)
-      // d2 = direction going OUT of corner (seg.dir)
       const d1 = prev.dir;
       const d2 = seg.dir;
       const dot = d1.x * d2.x + d1.z * d2.z;
       const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
-      const bisector = { x: d1.x + d2.x, z: d1.z + d2.z };
-      const blen = Math.sqrt(bisector.x * bisector.x + bisector.z * bisector.z);
-      bisector.x /= blen; bisector.z /= blen;
 
-      // Inward for prev segment at corner end: normal with negative dot to bisector
+      // Use cross product to determine turn direction
+      // cross2D(d1, d2) = d1.x*d2.z - d1.z*d2.x
+      // > 0: left/counter-clockwise turn
+      // < 0: right/clockwise turn
+      const cross2D = d1.x * d2.z - d1.z * d2.x;
+      const isLeftTurn = cross2D > 0;
+
       const n_prev_left  = { x: -d1.z, z: d1.x };
       const n_prev_right = { x: d1.z, z: -d1.x };
-      const inward_prev = (n_prev_left.x * bisector.x + n_prev_left.z * bisector.z) < 0 ? n_prev_left : n_prev_right;
-
-      // Inward for current segment at corner start
       const n_curr_left  = { x: -d2.z, z: d2.x };
       const n_curr_right = { x: d2.z, z: -d2.x };
-      const inward_curr = (n_curr_left.x * bisector.x + n_curr_left.z * bisector.z) < 0 ? n_curr_left : n_curr_right;
 
-      prev.inwardEnd = inward_prev;
+      // For the ENTERING segment (prev): building interior is on the RIGHT for left turns, LEFT for right turns
+      // For the EXITING segment (curr): building interior is on the LEFT for left turns, RIGHT for right turns
+      // (This creates a consistent "interior" region enclosed by the two walls)
+      prev.inwardEnd = isLeftTurn ? n_prev_right : n_prev_left;
+      seg.inwardStart = isLeftTurn ? n_curr_left : n_curr_right;
+
       prev.cornerAngleEnd = angle;
-      seg.inwardStart = inward_curr;
       seg.cornerAngleStart = angle;
     }
 
-    // Handle end corner (if not last segment)
+    // Handle end corner (if not last segment) - same logic
     if (i < segments.length - 1) {
       const next = segments[i + 1];
       const d1 = seg.dir;
       const d2 = next.dir;
       const dot = d1.x * d2.x + d1.z * d2.z;
       const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
-      const bisector = { x: d1.x + d2.x, z: d1.z + d2.z };
-      const blen = Math.sqrt(bisector.x * bisector.x + bisector.z * bisector.z);
-      bisector.x /= blen; bisector.z /= blen;
+
+      const cross2D = d1.x * d2.z - d1.z * d2.x;
+      const isLeftTurn = cross2D > 0;
 
       const n_left  = { x: -d1.z, z: d1.x };
       const n_right = { x: d1.z, z: -d1.x };
-      seg.inwardEnd = (n_left.x * bisector.x + n_left.z * bisector.z) < 0 ? n_left : n_right;
+
+      // This segment is the ENTERING segment → interior = RIGHT for left turns
+      seg.inwardEnd = isLeftTurn ? n_right : n_left;
       seg.cornerAngleEnd = angle;
     }
 
@@ -840,10 +843,10 @@ function init() {
           pts = [{x:0,z:0}, {x:5000,z:0}, {x:5000,z:3000}];
           break;
         case 'l45':
-          pts = [{x:0,z:0}, {x:5000,z:0}, {x:7000,z:2000}];
+          pts = [{x:0,z:0}, {x:6000,z:0}, {x:8500,z:2500}];
           break;
         case 'l135':
-          pts = [{x:0,z:0}, {x:5000,z:0}, {x:3500,z:3000}];
+          pts = [{x:0,z:0}, {x:6000,z:0}, {x:4500,z:1500}];
           break;
         case 'straight':
           pts = [{x:0,z:0}, {x:6000,z:0}];
