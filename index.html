@@ -389,7 +389,8 @@ function buildSegmentPanels(segment, layers, depth, groundHeight) {
 }
 
 function buildSeamPillars(segment, layers, depth) {
-  // Build 20x20 pillars at seam positions on the bottom face
+  // Build 20×20mm pillars at seam positions on the BOTTOM FACE (底面)
+  // PDF spec: "一个底面尺寸20×20的小柱子"
   const segLen = segment.length;
   const pillars = [];
 
@@ -399,22 +400,53 @@ function buildSeamPillars(segment, layers, depth) {
     if (!layer.hasSeams) continue;
     const seamInfo = computeSeams(segLen, layer.panelLen, layer.minEnd);
     for (const s of seamInfo.seams) {
-      // Skip seams too close to segment ends (corners)
       if (s < 20 || s > segLen - 20) continue;
       allSeams.add(Math.round(s));
     }
   }
 
   const bottomY = layers[0].yStart;
+  // Pillar is centered in the depth direction, 20mm wide
+  const halfW = PILLAR_SIZE / 2; // 10mm
+
+  // zOuter and zInner define the pillar extent in the depth direction
+  // Center the 20mm pillar in the middle of the bottom face
+  const zOuter = (depth - PILLAR_SIZE) / 2;
+  const zInner = (depth + PILLAR_SIZE) / 2;
 
   for (const seamPos of allSeams) {
-    // Pillar at seam position, on the bottom face
-    // Dimensions: 20mm along path, full depth, 20mm downward
-    const pw = PILLAR_SIZE / 2; // half width along path
-    const geom = createPanelGeometry(
-      seamPos - pw, seamPos + pw, seamPos - pw, seamPos + pw,
-      bottomY - PILLAR_SIZE, bottomY, depth
-    );
+    // Create a custom 20×20 box (along path) × 20 (depth) × 20 (downward)
+    // Vertices: local X along path, Y vertical, Z depth
+    const x1 = seamPos - halfW;
+    const x2 = seamPos + halfW;
+    const y1 = bottomY - PILLAR_SIZE;
+    const y2 = bottomY;
+
+    const vertices = new Float32Array([
+      x1, y1, zOuter,  // 0: outer-bottom-start
+      x2, y1, zOuter,  // 1: outer-bottom-end
+      x2, y2, zOuter,  // 2: outer-top-end
+      x1, y2, zOuter,  // 3: outer-top-start
+      x1, y1, zInner,  // 4: inner-bottom-start
+      x2, y1, zInner,  // 5: inner-bottom-end
+      x2, y2, zInner,  // 6: inner-top-end
+      x1, y2, zInner,  // 7: inner-top-start
+    ]);
+
+    const indices = [
+      0, 1, 2,  0, 2, 3,    // Front (outward)
+      4, 6, 5,  4, 7, 6,    // Back (inward)
+      3, 6, 2,  3, 7, 6,    // Top
+      1, 4, 0,  1, 5, 4,    // Bottom
+      1, 2, 6,  1, 6, 5,    // Right
+      0, 4, 7,  0, 7, 3,    // Left
+    ];
+
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+    geom.setIndex(indices);
+    geom.computeVertexNormals();
+
     pillars.push({ geometry: geom, color: COLORS.pillar });
   }
 
