@@ -695,9 +695,11 @@ function updateModel(params) {
   document.getElementById('infoS2').textContent = totalLengths[1] ? totalLengths[1] + ' mm' : '--';
 
   if (segments.length >= 2) {
-    const angle = segments[0].cornerAngleEnd || segments[1].cornerAngleStart;
-    if (angle !== null) {
-      document.getElementById('infoAngle').textContent = Math.round(angle * 180 / Math.PI) + '°';
+    const turnAngle = segments[0].cornerAngleEnd || segments[1].cornerAngleStart;
+    if (turnAngle !== null) {
+      const turnDeg = Math.round(turnAngle * 180 / Math.PI);
+      const interiorDeg = 180 - turnDeg;  // Building interior angle — what you see visually
+      document.getElementById('infoAngle').textContent = interiorDeg + '° (' + (interiorDeg<90?'锐角':interiorDeg>90?'钝角':'直角') + ')';
     } else {
       document.getElementById('infoAngle').textContent = 'N/A (一字型)';
     }
@@ -843,10 +845,12 @@ function init() {
           pts = [{x:0,z:0}, {x:5000,z:0}, {x:5000,z:3000}];
           break;
         case 'l45':
-          pts = [{x:0,z:0}, {x:6000,z:0}, {x:8500,z:2500}];
+          // 锐角: 建筑内角 ~45° — 尖角, 路径转角 ~135°
+          pts = [{x:0,z:0}, {x:6000,z:0}, {x:3000,z:3000}];
           break;
         case 'l135':
-          pts = [{x:0,z:0}, {x:6000,z:0}, {x:4500,z:1500}];
+          // 钝角: 建筑内角 ~135° — 宽角, 路径转角 ~45°
+          pts = [{x:0,z:0}, {x:6000,z:0}, {x:7500,z:1500}];
           break;
         case 'straight':
           pts = [{x:0,z:0}, {x:6000,z:0}];
