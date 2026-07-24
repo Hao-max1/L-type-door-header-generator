@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L型门头参数化生成器</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif; background: #1a1a2e; color: #e0e0e0; height: 100vh; display: flex; }
+#sidebar { width: 380px; min-width: 380px; background: #16213e; padding: 20px; overflow-y: auto; border-right: 2px solid #0f3460; display: flex; flex-direction: column; gap: 16px; }
+#sidebar h1 { font-size: 20px; text-align: center; color: #e94560; margin-bottom: 4px; }
+#sidebar h3 { font-size: 13px; color: #a0a0b0; text-transform: uppercase; letter-spacing: 1px; border-bottom: 1px solid #0f3460; padding-bottom: 6px; margin-bottom: 4px; }
+#viewport { flex: 1; position: relative; }
+#info-overlay { position: absolute; bottom: 16px; left: 16px; background: rgba(22,33,62,0.9); padding: 12px 16px; border-radius: 8px; font-size: 12px; line-height: 1.6; border: 1px solid #0f3460; }
+.form-group { display: flex; flex-direction: column; gap: 4px; }
+.form-group label { font-size: 12px; color: #a0a0b0; }
+.form-group input, .form-group select { background: #0f3460; border: 1px solid #1a4080; color: #e0e0e0; padding: 8px 10px; border-radius: 6px; font-size: 13px; }
+.form-group input:focus, .form-group select:focus { outline: none; border-color: #e94560; }
+.row { display: flex; gap: 10px; }
+.row > * { flex: 1; }
+.path-point { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+.path-point input { width: 90px; }
+.path-point button { background: #e94560; color: white; border: none; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-size: 11px; }
+.btn { padding: 10px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold; transition: all 0.2s; }
+.btn-primary { background: #e94560; color: white; width: 100%; }
+.btn-primary:hover { background: #c73a52; }
+.btn-secondary { background: #0f3460; color: #e0e0e0; }
+.btn-secondary:hover { background: #1a4080; }
+.btn-preset { background: #1a3a5c; color: #b0c0d0; padding: 6px 10px; font-size: 11px; border: 1px solid #2a5080; border-radius: 4px; cursor: pointer; }
+.btn-preset:hover, .btn-preset.active { background: #e94560; color: white; border-color: #e94560; }
+.presets { display: flex; gap: 6px; flex-wrap: wrap; }
+input[type="range"] { width: 100%; accent-color: #e94560; }
+.range-label { display: flex; justify-content: space-between; font-size: 11px; color: #808090; }
+canvas { display: block; }
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+  <h1>🏗️ L型门头参数化生成器</h1>
+
+  <h3>📐 路径定义</h3>
+  <div id="pathPoints">
+    <div class="path-point"><span>P1</span><input type="number" value="0" step="100" data-idx="0" data-axis="x"><input type="number" value="0" step="100" data-idx="0" data-axis="z"><button class="del-pt" data-idx="0" disabled>✕</button></div>
+    <div class="path-point"><span>P2</span><input type="number" value="5000" step="100" data-idx="1" data-axis="x"><input type="number" value="0" step="100" data-idx="1" data-axis="z"><button class="del-pt" data-idx="1" disabled>✕</button></div>
+    <div class="path-point"><span>P3</span><input type="number" value="5000" step="100" data-idx="2" data-axis="x"><input type="number" value="3000" step="100" data-idx="2" data-axis="z"><button class="del-pt" data-idx="2">✕</button></div>
+  </div>
+  <div style="display:flex;gap:6px;">
+    <button id="addPoint" class="btn-secondary" style="font-size:12px;padding:6px 10px;">+ 添加点</button>
+  </div>
+
+  <div class="presets">
+    <button class="btn-preset active" data-preset="l90">L型 90°</button>
+    <button class="btn-preset" data-preset="l45">L型 锐角</button>
+    <button class="btn-preset" data-preset="l135">L型 钝角</button>
+    <button class="btn-preset" data-preset="straight">一字型</button>
+  </div>
+
+  <h3>⚙️ 参数设置</h3>
+  <div class="form-group">
+    <label>风格</label>
+    <select id="style">
+      <option value="double">双拼 (上下米黄色条带)</option>
+      <option value="single">单拼 (仅顶部米黄色条带)</option>
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label>橙铜色区域高度 h (mm)</label>
+    <input type="range" id="hSlider" min="200" max="3000" value="800" step="50">
+    <div class="range-label"><span>200</span><span id="hValue">800 mm</span><span>3000</span></div>
+  </div>
+
+  <div class="form-group">
+    <label>距地高度 Z (mm)</label>
+    <input type="range" id="zSlider" min="0" max="5000" value="2500" step="100">
+    <div class="range-label"><span>0</span><span id="zValue">2500 mm</span><span>5000</span></div>
+  </div>
+
+  <div class="form-group">
+    <label>门头厚度 Depth (mm)</label>
+    <input type="range" id="depthSlider" min="40" max="300" value="100" step="10">
+    <div class="range-label"><span>40</span><span id="depthValue">100 mm</span><span>300</span></div>
+  </div>
+
+  <button id="generateBtn" class="btn btn-primary">🔄 生成模型</button>
+  <button id="resetBtn" class="btn btn-secondary" style="width:100%;">↺ 重置视角</button>
+</div>
+
+<div id="viewport">
+  <div id="info-overlay">
+    <div>总高度 H: <strong id="infoH">--</strong></div>
+    <div>段1长度: <strong id="infoS1">--</strong></div>
+    <div>段2长度: <strong id="infoS2">--</strong></div>
+    <div>转角角度: <strong id="infoAngle">--</strong></div>
+    <div>米黄分缝: <strong id="infoBeigeSeams">--</strong></div>
+    <div>橙铜分缝: <strong id="infoCopperSeams">--</strong></div>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ======================== CONSTANTS ========================
+const COLORS = {
+  beige:       0xE8D5B7,
+  copper:      0xC47A4A,
+  trim:        0x8B8B8B,
+  pillar:      0x6B6B6B,
+  ground:      0x333344,
+  grid:        0x444466,
+};
+
+const TRIM_W = 40;
+const BEIGE_W = 250;
+const PILLAR_SIZE = 20;
+const BEIGE_PANEL = 2400;
+const COPPER_PANEL = 1200;
+const BEIGE_MIN_END = 1200;
+const COPPER_MIN_END = 600;
+
+// ======================== SEAM CALCULATOR ========================
+function computeSeams(totalLength, panelLength, minEndLength) {
+  // Centered seam algorithm:
+  //   L = totalLength, W = panelLength, E = minEndLength
+  //   maxPanels = floor((L - 2*E) / W)
+  //   seams[i] = startOffset + i * W  for i = 1..maxPanels-1
+  if (totalLength < 2 * minEndLength + panelLength) {
+    return { seams: [], endPiece: totalLength / 2, nPanels: 1 };
+  }
+  const maxPanels = Math.floor((totalLength - 2 * minEndLength) / panelLength);
+  if (maxPanels <= 1) {
+    return { seams: [], endPiece: totalLength / 2, nPanels: 1 };
+  }
+  const totalSpan = maxPanels * panelLength;
+  const startOffset = (totalLength - totalSpan) / 2;
+  const seams = [];
+  for (let i = 1; i < maxPanels; i++) {
+    seams.push(startOffset + i * panelLength);
+  }
+  return { seams, endPiece: startOffset, nPanels: maxPanels };
+}
+
+// ======================== LAYER DEFINITIONS ========================
+function getLayers(style, h) {
+  // Returns layers from bottom to top: { name, yStart, yEnd, color }
+  const layers = [];
+  let y = 0;
+
+  if (style === 'double') {
+    // Bottom trim: 40
+    layers.push({ name: 'trim-bot', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim });
+    y += TRIM_W;
+    // Bottom beige: 250
+    layers.push({ name: 'beige-bot', yStart: y, yEnd: y + BEIGE_W, color: COLORS.beige, hasSeams: true, panelLen: BEIGE_PANEL, minEnd: BEIGE_MIN_END });
+    y += BEIGE_W;
+    // Inner trim: 40
+    layers.push({ name: 'trim-inner-bot', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim });
+    y += TRIM_W;
+    // Copper: h
+    layers.push({ name: 'copper', yStart: y, yEnd: y + h, color: COLORS.copper, hasSeams: true, panelLen: COPPER_PANEL, minEnd: COPPER_MIN_END });
+    y += h;
+    // Inner trim: 40
+    layers.push({ name: 'trim-inner-top', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim });
+    y += TRIM_W;
+    // Top beige: 250
+    layers.push({ name: 'beige-top', yStart: y, yEnd: y + BEIGE_W, color: COLORS.beige, hasSeams: true, panelLen: BEIGE_PANEL, minEnd: BEIGE_MIN_END });
+    y += BEIGE_W;
+    // Top trim: 40
+    layers.push({ name: 'trim-top', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim });
+    y += TRIM_W;
+  } else {
+    // Bottom trim: 40
+    layers.push({ name: 'trim-bot', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim });
+    y += TRIM_W;
+    // Copper: h
+    layers.push({ name: 'copper', yStart: y, yEnd: y + h, color: COLORS.copper, hasSeams: true, panelLen: COPPER_PANEL, minEnd: COPPER_MIN_END });
+    y += h;
+    // Inner trim: 40
+    layers.push({ name: 'trim-inner', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim });
+    y += TRIM_W;
+    // Beige: 250
+    layers.push({ name: 'beige', yStart: y, yEnd: y + BEIGE_W, color: COLORS.beige, hasSeams: true, panelLen: BEIGE_PANEL, minEnd: BEIGE_MIN_END });
+    y += BEIGE_W;
+    // Top trim: 40
+    layers.push({ name: 'trim-top', yStart: y, yEnd: y + TRIM_W, color: COLORS.trim });
+    y += TRIM_W;
+  }
+  return { layers, totalH: y };
+}
+
+// ======================== PATH PROCESSOR ========================
+function processPath(points3D) {
+  // points3D: array of {x, z} in ground plane
+  // Returns array of segments: { start, end, length, dir, inward, startType, endType, cornerAngle }
+  const n = points3D.length;
+  if (n < 2) return { segments: [], totalLengths: [] };
+
+  const segments = [];
+  for (let i = 0; i < n - 1; i++) {
+    const a = points3D[i];
+    const b = points3D[i + 1];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len = Math.sqrt(dx * dx + dz * dz);
+    const dir = { x: dx / len, z: dz / len };
+    segments.push({
+      start: a, end: b, length: len, dir,
+      inward: null, // computed below
+      startType: (i === 0) ? 'free' : 'corner',
+      endType: (i === n - 2) ? 'free' : 'corner',
+      cornerAngleStart: null,
+      cornerAngleEnd: null,
+      inwardStart: null,
+      inwardEnd: null,
+    });
+  }
+
+  // Compute inward normals and corner angles
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+
+    // Compute inward normal for this segment
+    // For segments not at corners, use a default inward direction
+    if (segments.length === 1) {
+      // Single segment: pick arbitrary inward (left normal)
+      seg.inward = { x: -seg.dir.z, z: seg.dir.x };
+      seg.inwardStart = seg.inward;
+      seg.inwardEnd = seg.inward;
+    }
+
+    // Handle start corner (if not first segment)
+    if (i > 0) {
+      const prev = segments[i - 1];
+      // d1 = direction coming INTO corner (prev.dir)
+      // d2 = direction going OUT of corner (seg.dir)
+      const d1 = prev.dir;
+      const d2 = seg.dir;
+      const dot = d1.x * d2.x + d1.z * d2.z;
+      const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
+      const bisector = { x: d1.x + d2.x, z: d1.z + d2.z };
+      const blen = Math.sqrt(bisector.x * bisector.x + bisector.z * bisector.z);
+      bisector.x /= blen; bisector.z /= blen;
+
+      // Inward for prev segment at corner end: normal with negative dot to bisector
+      const n_prev_left  = { x: -d1.z, z: d1.x };
+      const n_prev_right = { x: d1.z, z: -d1.x };
+      const inward_prev = (n_prev_left.x * bisector.x + n_prev_left.z * bisector.z) < 0 ? n_prev_left : n_prev_right;
+
+      // Inward for current segment at corner start
+      const n_curr_left  = { x: -d2.z, z: d2.x };
+      const n_curr_right = { x: d2.z, z: -d2.x };
+      const inward_curr = (n_curr_left.x * bisector.x + n_curr_left.z * bisector.z) < 0 ? n_curr_left : n_curr_right;
+
+      prev.inwardEnd = inward_prev;
+      prev.cornerAngleEnd = angle;
+      seg.inwardStart = inward_curr;
+      seg.cornerAngleStart = angle;
+    }
+
+    // Handle end corner (if not last segment)
+    if (i < segments.length - 1) {
+      const next = segments[i + 1];
+      const d1 = seg.dir;
+      const d2 = next.dir;
+      const dot = d1.x * d2.x + d1.z * d2.z;
+      const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
+      const bisector = { x: d1.x + d2.x, z: d1.z + d2.z };
+      const blen = Math.sqrt(bisector.x * bisector.x + bisector.z * bisector.z);
+      bisector.x /= blen; bisector.z /= blen;
+
+      const n_left  = { x: -d1.z, z: d1.x };
+      const n_right = { x: d1.z, z: -d1.x };
+      seg.inwardEnd = (n_left.x * bisector.x + n_left.z * bisector.z) < 0 ? n_left : n_right;
+      seg.cornerAngleEnd = angle;
+    }
+
+    // Set default inward if not set
+    if (!seg.inwardStart && !seg.inwardEnd) {
+      seg.inward = { x: -seg.dir.z, z: seg.dir.x };
+    }
+    // Use whichever inward is defined as the default
+    seg.inward = seg.inwardEnd || seg.inwardStart || { x: -seg.dir.z, z: seg.dir.x };
+  }
+
+  return { segments };
+}
+
+// ======================== GEOMETRY BUILDER ========================
+function createPanelGeometry(lxStartOuter, lxEndOuter, lxStartInner, lxEndInner, yBottom, yTop, depth) {
+  // Local X: along segment, Local Y: up, Local Z: from outer(0) to inner(+depth) toward building
+  const zOuter = 0;
+  const zInner = depth;
+
+  // 8 vertices: outer/inner × bottom/top × start/end
+  const vertices = new Float32Array([
+    lxStartOuter, yBottom, zOuter,  // 0: outer-bottom-start
+    lxEndOuter,   yBottom, zOuter,  // 1: outer-bottom-end
+    lxEndOuter,   yTop,    zOuter,  // 2: outer-top-end
+    lxStartOuter, yTop,    zOuter,  // 3: outer-top-start
+    lxStartInner, yBottom, zInner,  // 4: inner-bottom-start
+    lxEndInner,   yBottom, zInner,  // 5: inner-bottom-end
+    lxEndInner,   yTop,    zInner,  // 6: inner-top-end
+    lxStartInner, yTop,    zInner,  // 7: inner-top-start
+  ]);
+
+  // 12 triangles (6 faces) with correct CCW winding from outside each face
+  const indices = [
+    0, 1, 2,  0, 2, 3,    // Front face (+Z = outward, visible)
+    4, 6, 5,  4, 7, 6,    // Back face (-Z = inward, toward wall)
+    3, 6, 2,  3, 7, 6,    // Top face (+Y)
+    1, 4, 0,  1, 5, 4,    // Bottom face (-Y)
+    1, 2, 6,  1, 6, 5,    // Right face (+X = end)
+    0, 4, 7,  0, 7, 3,    // Left face (-X = start)
+  ];
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+  geom.setIndex(indices);
+  geom.computeVertexNormals();
+  return geom;
+}
+
+function buildSegmentPanels(segment, layers, depth, groundHeight) {
+  const segLen = segment.length;
+  const meshes = [];
+
+  // Corner offsets: at corners, the inner face is offset relative to outer face
+  // to create the miter joint at the bisector plane
+  let startOffsetInner = 0;
+  if (segment.startType === 'corner' && segment.cornerAngleStart !== null) {
+    const halfAngle = Math.min(segment.cornerAngleStart / 2, Math.PI / 3); // clamp to avoid degenerate geometry at >150°
+    startOffsetInner = -depth * Math.tan(halfAngle);
+  }
+
+  let endOffsetInner = 0;
+  if (segment.endType === 'corner' && segment.cornerAngleEnd !== null) {
+    const halfAngle = Math.min(segment.cornerAngleEnd / 2, Math.PI / 3);
+    endOffsetInner = -depth * Math.tan(halfAngle);
+  }
+
+  const effStartInner = startOffsetInner;
+  const effEndInner = segLen + endOffsetInner;
+
+  for (const layer of layers) {
+    const yBot = layer.yStart;
+    const yTop = layer.yEnd;
+
+    if (layer.hasSeams) {
+      // This layer needs panel divisions
+      const seamInfo = computeSeams(segLen, layer.panelLen, layer.minEnd);
+      if (seamInfo && seamInfo.seams) {
+        const seamPositions = [0, ...seamInfo.seams, segLen];
+        for (let i = 0; i < seamPositions.length - 1; i++) {
+          const uStart = seamPositions[i];
+          const uEnd = seamPositions[i + 1];
+
+          // Determine if this panel is at the start or end of the segment
+          const isAtStart = (i === 0);
+          const isAtEnd = (i === seamPositions.length - 2);
+
+          let sOuter, eOuter, sInner, eInner;
+          sOuter = uStart;
+          eOuter = uEnd;
+          sInner = uStart + (isAtStart ? startOffsetInner : 0);
+          eInner = uEnd + (isAtEnd ? endOffsetInner : 0);
+
+          const geom = createPanelGeometry(sOuter, eOuter, sInner, eInner, yBot, yTop, depth);
+          meshes.push({ geometry: geom, color: layer.color });
+        }
+      } else {
+        // Single panel for entire segment
+        const geom = createPanelGeometry(
+          0, segLen, effStartInner, effEndInner, yBot, yTop, depth
+        );
+        meshes.push({ geometry: geom, color: layer.color });
+      }
+    } else {
+      // Trim layer - single continuous piece
+      const geom = createPanelGeometry(
+        0, segLen, effStartInner, effEndInner, yBot, yTop, depth
+      );
+      meshes.push({ geometry: geom, color: layer.color });
+    }
+  }
+
+  return meshes;
+}
+
+function buildSeamPillars(segment, layers, depth) {
+  // Build 20x20 pillars at seam positions on the bottom face
+  const segLen = segment.length;
+  const pillars = [];
+
+  // Collect all unique seam positions, skip those within 20mm of corners
+  const allSeams = new Set();
+  for (const layer of layers) {
+    if (!layer.hasSeams) continue;
+    const seamInfo = computeSeams(segLen, layer.panelLen, layer.minEnd);
+    for (const s of seamInfo.seams) {
+      // Skip seams too close to segment ends (corners)
+      if (s < 20 || s > segLen - 20) continue;
+      allSeams.add(Math.round(s));
+    }
+  }
+
+  const bottomY = layers[0].yStart;
+
+  for (const seamPos of allSeams) {
+    // Pillar at seam position, on the bottom face
+    // Dimensions: 20mm along path, full depth, 20mm downward
+    const pw = PILLAR_SIZE / 2; // half width along path
+    const geom = createPanelGeometry(
+      seamPos - pw, seamPos + pw, seamPos - pw, seamPos + pw,
+      bottomY - PILLAR_SIZE, bottomY, depth
+    );
+    pillars.push({ geometry: geom, color: COLORS.pillar });
+  }
+
+  return pillars;
+}
+
+function transformLocalToWorld(localGeom, segment, groundHeight) {
+  // Transform local coordinates to world coordinates
+  // Local X → segment direction (in XZ plane)
+  // Local Y → world Y (up)
+  // Local Z → inward normal (in XZ plane)
+  const dir = segment.dir;
+  const inward = segment.inward;
+  const origin = segment.start;
+
+  const positions = localGeom.getAttribute('position');
+  const newPositions = new Float32Array(positions.count * 3);
+
+  for (let i = 0; i < positions.count; i++) {
+    const lx = positions.getX(i);
+    const ly = positions.getY(i);
+    const lz = positions.getZ(i);
+
+    // Transform
+    const wx = origin.x + lx * dir.x + lz * inward.x;
+    const wy = groundHeight + ly;
+    const wz = origin.z + lx * dir.z + lz * inward.z;
+
+    newPositions[i * 3] = wx;
+    newPositions[i * 3 + 1] = wy;
+    newPositions[i * 3 + 2] = wz;
+  }
+
+  const worldGeom = new THREE.BufferGeometry();
+  worldGeom.setAttribute('position', new THREE.BufferAttribute(newPositions, 3));
+  if (localGeom.index) {
+    worldGeom.setIndex(localGeom.index);
+  }
+  worldGeom.computeVertexNormals();
+  return worldGeom;
+}
+
+function buildAllGeometry(pathResult, style, h, depth, groundHeight) {
+  const { segments } = pathResult;
+  const { layers, totalH } = getLayers(style, h);
+  const allMeshes = [];
+
+  for (const segment of segments) {
+    // Ensure segment has inward set
+    if (!segment.inward) {
+      segment.inward = { x: -segment.dir.z, z: segment.dir.x };
+    }
+    if (!segment.inwardStart) segment.inwardStart = segment.inward;
+    if (!segment.inwardEnd) segment.inwardEnd = segment.inward;
+
+    // For corner start/end, use specific inward directions
+    // Create copies of the segment with appropriate inward for each end
+    // Actually, we use the same inward for the entire segment (simplification)
+    // The key mitering is done by adjusting the local X positions
+
+    // For segments with corner start, use inwardStart for the start region
+    // For segments with corner end, use inwardEnd for the end region
+    // For middle, use inward
+
+    // Build panels
+    const panels = buildSegmentPanels(segment, layers, depth);
+    for (const panel of panels) {
+      const worldGeom = transformLocalToWorld(panel.geometry, segment, groundHeight);
+      allMeshes.push({ geometry: worldGeom, color: panel.color });
+    }
+
+    // Build seam pillars
+    const pillars = buildSeamPillars(segment, layers, depth);
+    for (const pillar of pillars) {
+      const worldGeom = transformLocalToWorld(pillar.geometry, segment, groundHeight);
+      allMeshes.push({ geometry: worldGeom, color: pillar.color });
+    }
+  }
+
+  return { meshes: allMeshes, totalH, layers, segments };
+}
+
+function buildWallPlane(segments, groundHeight, totalH, depth) {
+  // Build a semi-transparent wall plane along each segment at the inner face
+  const group = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: 0xcccccc, roughness: 0.9, metalness: 0.0,
+    transparent: true, opacity: 0.25, side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+
+  for (const seg of segments) {
+    const a = seg.start, b = seg.end;
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const segLen = Math.sqrt(dx * dx + dz * dz);
+    if (segLen < 1) continue;
+
+    // Wall plane center: midpoint of segment, offset inward by depth
+    const inward = seg.inward || { x: -dz/segLen, z: dx/segLen };
+    const cx = (a.x + b.x) / 2 + inward.x * depth;
+    const cz = (a.z + b.z) / 2 + inward.z * depth;
+
+    const planeGeom = new THREE.PlaneGeometry(segLen, totalH);
+    const plane = new THREE.Mesh(planeGeom, wallMat);
+    plane.position.set(cx, groundHeight + totalH / 2, cz);
+    plane.rotation.y = -Math.atan2(dx, dz);
+    plane.receiveShadow = true;
+    group.add(plane);
+  }
+  return group;
+}
+
+// ======================== THREE.JS SCENE ========================
+let scene, camera, renderer, controls;
+let modelGroup;
+
+function initScene() {
+  const viewport = document.getElementById('viewport');
+  const w = viewport.clientWidth;
+  const h = viewport.clientHeight;
+
+  // Renderer
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setSize(w, h);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.2;
+  viewport.appendChild(renderer.domElement);
+
+  // Scene
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x1a1a2e);
+  scene.fog = new THREE.Fog(0x1a1a2e, 15000, 40000);
+
+  // Camera
+  camera = new THREE.PerspectiveCamera(50, w / h, 100, 50000);
+  camera.position.set(6000, 4000, 6000);
+  camera.lookAt(2500, 1500, 1500);
+
+  // Controls
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.set(2500, 2000, 1500);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.1;
+  controls.minDistance = 500;
+  controls.maxDistance = 30000;
+  controls.maxPolarAngle = Math.PI * 0.75;
+  controls.update();
+
+  // Lights
+  const ambient = new THREE.AmbientLight(0x8899bb, 0.8);
+  scene.add(ambient);
+
+  const sun = new THREE.DirectionalLight(0xffeedd, 3.5);
+  sun.position.set(8000, 10000, 4000);
+  sun.castShadow = true;
+  sun.shadow.mapSize.width = 2048;
+  sun.shadow.mapSize.height = 2048;
+  sun.shadow.camera.near = 100;
+  sun.shadow.camera.far = 40000;
+  sun.shadow.camera.left = -10000;
+  sun.shadow.camera.right = 10000;
+  sun.shadow.camera.top = 10000;
+  sun.shadow.camera.bottom = -10000;
+  sun.shadow.bias = -0.0001;
+  scene.add(sun);
+
+  const fill = new THREE.DirectionalLight(0xaaccff, 0.6);
+  fill.position.set(-2000, 3000, -2000);
+  scene.add(fill);
+
+  const rim = new THREE.DirectionalLight(0xffffff, 0.4);
+  rim.position.set(0, 2000, 6000);
+  scene.add(rim);
+
+  // Ground
+  const groundGeom = new THREE.PlaneGeometry(30000, 30000);
+  const groundMat = new THREE.MeshStandardMaterial({ color: COLORS.ground, roughness: 0.9 });
+  const ground = new THREE.Mesh(groundGeom, groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -10;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // Grid
+  const grid = new THREE.GridHelper(20000, 40, COLORS.grid, 0x333355);
+  grid.position.y = -5;
+  scene.add(grid);
+
+  // Model group
+  modelGroup = new THREE.Group();
+  scene.add(modelGroup);
+
+  // Handle resize
+  window.addEventListener('resize', () => {
+    const vw = viewport.clientWidth;
+    const vh = viewport.clientHeight;
+    camera.aspect = vw / vh;
+    camera.updateProjectionMatrix();
+    renderer.setSize(vw, vh);
+  });
+
+  // Animation loop
+  function animate() {
+    requestAnimationFrame(animate);
+    controls.update();
+    renderer.render(scene, camera);
+  }
+  animate();
+}
+
+function updateModel(params) {
+  // Clear old model
+  while (modelGroup.children.length > 0) {
+    const child = modelGroup.children[0];
+    if (child.geometry) child.geometry.dispose();
+    if (child.material) child.material.dispose();
+    modelGroup.remove(child);
+  }
+
+  const { points3D, style, h, groundHeight, depth } = params;
+
+  // Process path
+  const pathResult = processPath(points3D);
+  if (pathResult.segments.length === 0) return;
+
+  // Build geometry
+  const { meshes, totalH, segments } = buildAllGeometry(pathResult, style, h, depth, groundHeight);
+
+  // Create Three.js meshes
+  for (const { geometry, color } of meshes) {
+    const mat = new THREE.MeshStandardMaterial({
+      color: color,
+      roughness: 0.45,
+      metalness: 0.15,
+      side: THREE.FrontSide,
+    });
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    modelGroup.add(mesh);
+  }
+
+  // Add wireframe for visual clarity (snapshot children to avoid infinite loop)
+  const meshesSnapshot = [...modelGroup.children];
+  for (const child of meshesSnapshot) {
+    if (!child.geometry) continue;
+    const edges = new THREE.EdgesGeometry(child.geometry, 15);
+    const line = new THREE.LineSegments(edges,
+      new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.12 }));
+    modelGroup.add(line);
+  }
+
+  // Add semi-transparent wall reference plane
+  const wallGroup = buildWallPlane(segments, groundHeight, totalH, depth);
+  modelGroup.add(wallGroup);
+
+  // Update info panel
+  const totalLengths = segments.map(s => Math.round(s.length));
+  document.getElementById('infoH').textContent = Math.round(totalH) + ' mm';
+  document.getElementById('infoS1').textContent = totalLengths[0] ? totalLengths[0] + ' mm' : '--';
+  document.getElementById('infoS2').textContent = totalLengths[1] ? totalLengths[1] + ' mm' : '--';
+
+  if (segments.length >= 2) {
+    const angle = segments[0].cornerAngleEnd || segments[1].cornerAngleStart;
+    if (angle !== null) {
+      document.getElementById('infoAngle').textContent = Math.round(angle * 180 / Math.PI) + '°';
+    } else {
+      document.getElementById('infoAngle').textContent = 'N/A (一字型)';
+    }
+  } else {
+    document.getElementById('infoAngle').textContent = 'N/A (一字型)';
+  }
+
+  // Count seams
+  let beigeSeamCount = 0, copperSeamCount = 0;
+  const { layers } = getLayers(style, h);
+  for (const seg of segments) {
+    for (const layer of layers) {
+      if (!layer.hasSeams) continue;
+      const seamInfo = computeSeams(seg.length, layer.panelLen, layer.minEnd);
+      if (layer.panelLen === BEIGE_PANEL) beigeSeamCount += seamInfo.seams.length;
+      else copperSeamCount += seamInfo.seams.length;
+    }
+  }
+  document.getElementById('infoBeigeSeams').textContent = beigeSeamCount + ' 条缝';
+  document.getElementById('infoCopperSeams').textContent = copperSeamCount + ' 条缝';
+}
+
+// ======================== UI ========================
+function getPathPoints() {
+  const container = document.getElementById('pathPoints');
+  const pointDivs = container.querySelectorAll('.path-point');
+  const points = [];
+  pointDivs.forEach(div => {
+    const inputs = div.querySelectorAll('input');
+    points.push({
+      x: parseFloat(inputs[0].value) || 0,
+      z: parseFloat(inputs[1].value) || 0,
+    });
+  });
+  return points;
+}
+
+function setPathPoints(points) {
+  const container = document.getElementById('pathPoints');
+  container.innerHTML = '';
+  points.forEach((p, i) => {
+    const div = document.createElement('div');
+    div.className = 'path-point';
+    const minPoints = (i === 0 || i === 1) ? 'disabled' : '';
+    div.innerHTML = `
+      <span>P${i + 1}</span>
+      <input type="number" value="${p.x}" step="100" data-idx="${i}" data-axis="x">
+      <input type="number" value="${p.z}" step="100" data-idx="${i}" data-axis="z">
+      <button class="del-pt" data-idx="${i}" ${minPoints}>✕</button>
+    `;
+    container.appendChild(div);
+  });
+  attachPathListeners();
+}
+
+function attachPathListeners() {
+  document.querySelectorAll('#pathPoints input').forEach(input => {
+    input.addEventListener('input', generateIfReady);
+  });
+  document.querySelectorAll('.del-pt').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      const idx = parseInt(e.target.dataset.idx);
+      const points = getPathPoints();
+      if (points.length <= 2) return;
+      points.splice(idx, 1);
+      setPathPoints(points);
+      generateIfReady();
+    });
+  });
+}
+
+let autoGenerate = true;
+let generateTimeout;
+
+function generateIfReady() {
+  if (!autoGenerate) return;
+  clearTimeout(generateTimeout);
+  generateTimeout = setTimeout(() => generate(), 200);
+}
+
+function generate() {
+  const points3D = getPathPoints();
+  const style = document.getElementById('style').value;
+  const h = parseInt(document.getElementById('hSlider').value);
+  const groundHeight = parseInt(document.getElementById('zSlider').value);
+  const depth = parseInt(document.getElementById('depthSlider').value);
+
+  updateModel({ points3D, style, h, groundHeight, depth });
+
+  // Focus camera on model
+  const cx = points3D.reduce((s, p) => s + p.x, 0) / points3D.length;
+  const cz = points3D.reduce((s, p) => s + p.z, 0) / points3D.length;
+  const { totalH } = getLayers(style, h);
+  controls.target.set(cx, groundHeight + totalH / 2, cz);
+}
+
+// ======================== INITIALIZATION ========================
+function init() {
+  initScene();
+
+  // Slider handlers
+  document.getElementById('hSlider').addEventListener('input', (e) => {
+    document.getElementById('hValue').textContent = e.target.value + ' mm';
+    generateIfReady();
+  });
+  document.getElementById('zSlider').addEventListener('input', (e) => {
+    document.getElementById('zValue').textContent = e.target.value + ' mm';
+    generateIfReady();
+  });
+  document.getElementById('depthSlider').addEventListener('input', (e) => {
+    document.getElementById('depthValue').textContent = e.target.value + ' mm';
+    generateIfReady();
+  });
+
+  // Style change
+  document.getElementById('style').addEventListener('change', generateIfReady);
+
+  // Generate button
+  document.getElementById('generateBtn').addEventListener('click', () => {
+    autoGenerate = true;
+    generate();
+  });
+
+  // Reset button
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    const points = getPathPoints();
+    const cx = points.reduce((s, p) => s + p.x, 0) / points.length;
+    const cz = points.reduce((s, p) => s + p.z, 0) / points.length;
+    camera.position.set(cx + 6000, 4000, cz + 6000);
+    controls.target.set(cx, 2000, cz);
+    controls.update();
+  });
+
+  // Preset buttons
+  document.querySelectorAll('.btn-preset').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.btn-preset').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const preset = btn.dataset.preset;
+      let pts;
+      switch (preset) {
+        case 'l90':
+          pts = [{x:0,z:0}, {x:5000,z:0}, {x:5000,z:3000}];
+          break;
+        case 'l45':
+          pts = [{x:0,z:0}, {x:5000,z:0}, {x:7000,z:2000}];
+          break;
+        case 'l135':
+          pts = [{x:0,z:0}, {x:5000,z:0}, {x:3500,z:3000}];
+          break;
+        case 'straight':
+          pts = [{x:0,z:0}, {x:6000,z:0}];
+          break;
+      }
+      setPathPoints(pts);
+      generate();
+    });
+  });
+
+  // Add point button
+  document.getElementById('addPoint').addEventListener('click', () => {
+    const points = getPathPoints();
+    const last = points[points.length - 1];
+    points.push({ x: last.x + 2000, z: last.z + 2000 });
+    setPathPoints(points);
+    generate();
+  });
+
+  // Initial generation
+  generate();
+}
+
+init();
+</script>
+</body>
+</html>
